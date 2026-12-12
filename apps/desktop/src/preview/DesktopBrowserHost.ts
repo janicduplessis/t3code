@@ -223,6 +223,7 @@ export class DesktopBrowserHost extends Context.Service<
     readonly setShown: (key: DesktopBrowserTabKey, shown: boolean | undefined) => void;
     /** Whether the client draws the guest at full detail while it is captured. */
     readonly setCaptureDrawn: (key: DesktopBrowserTabKey, drawn: boolean | undefined) => void;
+    readonly setCdpPort: (port: number | null) => void;
     readonly humanStartedDownload: (source: Electron.WebContents) => boolean;
     /** Whether what the page does now follows the agent's input, not a viewer's. */
     readonly agentLedPage: (source: Electron.WebContents) => boolean;
@@ -272,6 +273,12 @@ export const make = Effect.gen(function* () {
   // Kept apart from attachment: the renderer can show a webview before its debugger attaches,
   // and the server forgets `shown` on detach, for example while DevTools holds the debugger.
   const shownTabs = new Map<string, boolean>();
+  let currentCdpPort: number | null = null;
+  const setCdpPort = (port: number | null) => {
+    if (currentCdpPort === port) return;
+    currentCdpPort = port;
+    emit({ type: "cdpPort", port });
+  };
   const isShown = (key: DesktopBrowserTabKey) => shownTabs.get(keyOf(key)) === true;
   const drawnTabs = new Set<string>();
   const drawWaiters = new Map<string, Set<() => void>>();
@@ -1049,22 +1056,30 @@ export const make = Effect.gen(function* () {
   const announceAll = Effect.suspend(() => {
     // A new backend: the old one's turns ended without telling us.
     agentTurns.clear();
-    return Effect.forEach(
-      [...tabs.values()],
-      (tab) => {
-        dropRelay(tab);
-        // Announced once its first page is up.
-        if (tab.stopWaiting !== null) return Effect.void;
-        const shown = shownTabs.get(keyOf(tab.key));
-        return PubSub.publish(outbox, { type: "attached", ...tab.key }).pipe(
-          Effect.andThen(
-            shown !== undefined
-              ? PubSub.publish(outbox, { type: "shown", ...tab.key, shown })
-              : Effect.void,
-          ),
-        );
-      },
-      { discard: true },
+    return (
+      currentCdpPort !== null
+        ? PubSub.publish(outbox, { type: "cdpPort", port: currentCdpPort })
+        : Effect.void
+    ).pipe(
+      Effect.andThen(
+        Effect.forEach(
+          [...tabs.values()],
+          (tab) => {
+            dropRelay(tab);
+            // Announced once its first page is up.
+            if (tab.stopWaiting !== null) return Effect.void;
+            const shown = shownTabs.get(keyOf(tab.key));
+            return PubSub.publish(outbox, { type: "attached", ...tab.key }).pipe(
+              Effect.andThen(
+                shown !== undefined
+                  ? PubSub.publish(outbox, { type: "shown", ...tab.key, shown })
+                  : Effect.void,
+              ),
+            );
+          },
+          { discard: true },
+        ),
+      ),
     );
   });
 
@@ -1095,6 +1110,7 @@ export const make = Effect.gen(function* () {
     isShown,
     setShown,
     setCaptureDrawn,
+    setCdpPort,
     placeDownload,
     humanStartedDownload,
     agentLedPage,

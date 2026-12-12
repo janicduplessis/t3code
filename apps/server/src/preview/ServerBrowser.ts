@@ -2436,6 +2436,7 @@ const make = Effect.gen(function* () {
     agentSessionId?: string,
   ): Promise<PreviewAutomationStatus> => {
     if (!tab) {
+      const cdpPort = desktopChannel.cdpPort();
       return {
         available: true,
         visible: false,
@@ -2444,6 +2445,7 @@ const make = Effect.gen(function* () {
         title: null,
         loading: false,
         ...profileStatus(),
+        ...(cdpPort !== null ? { cdpPort } : {}),
       };
     }
     const loadError = loadErrorOf(tab);
@@ -2461,6 +2463,7 @@ const make = Effect.gen(function* () {
           ).then((title) => title || null),
     ]);
     const visible = isVisible(tab);
+    const cdpPort = desktopChannel.cdpPort();
     return {
       available: true,
       visible,
@@ -2494,6 +2497,7 @@ const make = Effect.gen(function* () {
           ...(candidate.profileId === undefined ? {} : { profileId: candidate.profileId }),
         })),
       ...profileStatus(),
+      ...(cdpPort !== null ? { cdpPort } : {}),
       downloads: tab.downloads.map(({ fileName, path, sizeBytes, url, completedAt }) => ({
         fileName,
         path,

@@ -39,6 +39,8 @@ export interface DesktopSettings {
   readonly linuxPasswordStore: LinuxPasswordStorePreference;
   readonly mainWindowBounds: DesktopWindowBounds | null;
   readonly mainWindowMaximized: boolean;
+  readonly previewCdpEnabled: boolean;
+  readonly previewCdpPort: number;
   readonly serverExposureMode: DesktopServerExposureMode;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
@@ -56,6 +58,9 @@ export interface DesktopSettingsChange {
 }
 
 const DEFAULT_TAILSCALE_SERVE_PORT = 443;
+export const DEFAULT_PREVIEW_CDP_PORT = 9222;
+const MIN_PREVIEW_CDP_PORT = 1024;
+const MAX_PREVIEW_CDP_PORT = 65_535;
 // Fits half and third tiles of common scaled displays (down to 480x432 DIP) on
 // Wayland, where Electron's client-side frame adds 32x42 DIP to the enforced
 // minimum. The web layout already handles phone widths.
@@ -81,6 +86,8 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   linuxPasswordStore: DEFAULT_LINUX_PASSWORD_STORE,
   mainWindowBounds: null,
   mainWindowMaximized: false,
+  previewCdpEnabled: false,
+  previewCdpPort: DEFAULT_PREVIEW_CDP_PORT,
   serverExposureMode: "local-only",
   tailscaleServeEnabled: false,
   tailscaleServePort: DEFAULT_TAILSCALE_SERVE_PORT,
@@ -109,6 +116,8 @@ const DesktopSettingsDocument = Schema.Struct({
   linuxPasswordStore: optionalReadableKey(Schema.Unknown),
   mainWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
   mainWindowMaximized: optionalReadableKey(Schema.Boolean),
+  previewCdpEnabled: optionalReadableKey(Schema.Boolean),
+  previewCdpPort: optionalReadableKey(Schema.Number),
   serverExposureMode: optionalReadableKey(DesktopServerExposureModeSchema),
   tailscaleServeEnabled: optionalReadableKey(Schema.Boolean),
   tailscaleServePort: optionalReadableKey(Schema.Number),
@@ -179,6 +188,10 @@ export class DesktopAppSettings extends Context.Service<
       readonly enabled: boolean;
       readonly port: Option.Option<number>;
     }) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setPreviewCdp: (input: {
+      readonly enabled: boolean;
+      readonly port: Option.Option<number>;
+    }) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setUpdateChannel: (
       channel: DesktopUpdateChannel,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
@@ -212,6 +225,15 @@ function normalizeTailscaleServePort(value: unknown): number {
     : DEFAULT_TAILSCALE_SERVE_PORT;
 }
 
+export function normalizePreviewCdpPort(value: unknown): number {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= MIN_PREVIEW_CDP_PORT &&
+    value <= MAX_PREVIEW_CDP_PORT
+    ? value
+    : DEFAULT_PREVIEW_CDP_PORT;
+}
+
 function normalizeWslDistro(value: unknown): string | null {
   return typeof value === "string" && isValidDistroName(value) ? value : null;
 }
@@ -242,6 +264,8 @@ function normalizeDesktopSettingsDocument(
     linuxPasswordStore: normalizeLinuxPasswordStorePreference(parsed.linuxPasswordStore),
     mainWindowBounds,
     mainWindowMaximized: mainWindowBounds !== null && parsed.mainWindowMaximized === true,
+    previewCdpEnabled: parsed.previewCdpEnabled === true,
+    previewCdpPort: normalizePreviewCdpPort(parsed.previewCdpPort),
     serverExposureMode:
       parsed.serverExposureMode === "network-accessible" ? "network-accessible" : "local-only",
     tailscaleServeEnabled: parsed.tailscaleServeEnabled === true,
@@ -275,6 +299,12 @@ function toDesktopSettingsDocument(
   }
   if (settings.mainWindowMaximized) {
     document.mainWindowMaximized = true;
+  }
+  if (settings.previewCdpEnabled !== defaults.previewCdpEnabled) {
+    document.previewCdpEnabled = settings.previewCdpEnabled;
+  }
+  if (settings.previewCdpPort !== defaults.previewCdpPort) {
+    document.previewCdpPort = settings.previewCdpPort;
   }
   if (settings.serverExposureMode !== defaults.serverExposureMode) {
     document.serverExposureMode = settings.serverExposureMode;
@@ -346,6 +376,23 @@ function setTailscaleServe(
         ...settings,
         tailscaleServeEnabled: input.enabled,
         tailscaleServePort: port,
+      };
+}
+
+function setPreviewCdp(
+  settings: DesktopSettings,
+  input: { readonly enabled: boolean; readonly port: Option.Option<number> },
+): DesktopSettings {
+  const port = Option.match(input.port, {
+    onNone: () => settings.previewCdpPort,
+    onSome: normalizePreviewCdpPort,
+  });
+  return settings.previewCdpEnabled === input.enabled && settings.previewCdpPort === port
+    ? settings
+    : {
+        ...settings,
+        previewCdpEnabled: input.enabled,
+        previewCdpPort: port,
       };
 }
 
@@ -586,6 +633,11 @@ export const make = Effect.gen(function* () {
 
       return yield* persist((settings) => setTailscaleServe(settings, input));
     }),
+    setPreviewCdp: Effect.fn("desktop.settings.setPreviewCdp")(function* (input) {
+      yield* Effect.annotateCurrentSpan(input);
+
+      return yield* persist((settings) => setPreviewCdp(settings, input));
+    }),
     setUpdateChannel: Effect.fn("desktop.settings.setUpdateChannel")(function* (channel) {
       yield* Effect.annotateCurrentSpan({ channel });
 
@@ -659,6 +711,9 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         ),
         setTailscaleServe: Effect.fn("DesktopAppSettings.setTailscaleServe")(function (input) {
           return update((settings) => setTailscaleServe(settings, input));
+        }),
+        setPreviewCdp: Effect.fn("DesktopAppSettings.setPreviewCdp")(function (input) {
+          return update((settings) => setPreviewCdp(settings, input));
         }),
         setUpdateChannel: Effect.fn("DesktopAppSettings.setUpdateChannel")(function (channel) {
           return update((settings) => setUpdateChannel(settings, channel));

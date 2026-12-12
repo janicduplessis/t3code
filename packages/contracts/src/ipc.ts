@@ -540,6 +540,30 @@ export const DesktopServerExposureStateSchema = Schema.Struct({
   tailscaleServePort: Schema.Number,
 });
 
+export interface DesktopPreviewCdpState {
+  readonly enabled: boolean;
+  readonly configuredPort: number;
+  readonly listeningPort: number | null;
+  readonly error: string | null;
+}
+
+export const DesktopPreviewCdpStateSchema = Schema.Struct({
+  enabled: Schema.Boolean,
+  configuredPort: Schema.Int,
+  listeningPort: Schema.NullOr(Schema.Int),
+  error: Schema.NullOr(Schema.String),
+});
+
+export interface DesktopPreviewCdpConfigInput {
+  readonly enabled: boolean;
+  readonly port?: number;
+}
+
+export const DesktopPreviewCdpConfigInputSchema = Schema.Struct({
+  enabled: Schema.Boolean,
+  port: Schema.optionalKey(Schema.Int),
+});
+
 export interface PickFolderOptions {
   initialPath?: string | null;
   targetEnvironmentId?: string;
@@ -1222,6 +1246,8 @@ export interface DesktopBridge {
     readonly port?: number;
   }) => Promise<DesktopServerExposureState>;
   getAdvertisedEndpoints: () => Promise<readonly AdvertisedEndpoint[]>;
+  getPreviewCdpState: () => Promise<DesktopPreviewCdpState>;
+  setPreviewCdpConfig: (input: DesktopPreviewCdpConfigInput) => Promise<DesktopPreviewCdpState>;
   getWslState: () => Promise<DesktopWslState>;
   setWslBackendEnabled: (enabled: boolean) => Promise<DesktopWslState>;
   setWslDistro: (distro: string | null) => Promise<DesktopWslState>;

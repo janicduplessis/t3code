@@ -111,6 +111,13 @@ export type PreviewNavStatus =
       description: string;
     };
 
+export interface PreviewCdpTarget {
+  readonly id: string;
+  readonly tabId: string;
+  readonly title: string;
+  readonly url: string;
+}
+
 export interface PreviewTabState {
   tabId: string;
   webContentsId: number | null;
@@ -3970,6 +3977,49 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     subscribeRecordingInputs: (listener: RecordingInputListener) =>
       subscribe(recordingInputListenersRef, listener),
     subscribeStateChanges: (listener: Listener) => subscribe(listenersRef, listener),
+    listCdpTargets: Effect.gen(function* () {
+      const tabs = yield* SynchronizedRef.get(tabsRef);
+      const targets: Array<PreviewCdpTarget> = [];
+      for (const tab of tabs.values()) {
+        if (tab.webContentsId === null) continue;
+        const wc = webContents.fromId(tab.webContentsId);
+        if (!wc || wc.isDestroyed()) continue;
+        targets.push({
+          id: tab.serverTab?.tabId ?? tab.tabId,
+          tabId: tab.tabId,
+          title: wc.getTitle(),
+          url: wc.getURL(),
+        });
+      }
+      return targets as ReadonlyArray<PreviewCdpTarget>;
+    }).pipe(Effect.withSpan("PreviewManager.listCdpTargets")),
+    acquireCdpDebugger: Effect.fn("PreviewManager.acquireCdpDebugger")(function* (
+      targetId: string,
+    ) {
+      const tabs = yield* SynchronizedRef.get(tabsRef);
+      let matched: PreviewTabState | undefined;
+      for (const tab of tabs.values()) {
+        if (tab.serverTab?.tabId === targetId || tab.tabId === targetId) {
+          matched = tab;
+          break;
+        }
+      }
+      if (!matched) {
+        return yield* new PreviewTabNotFoundError({ tabId: targetId });
+      }
+      if (matched.webContentsId === null) {
+        return yield* new PreviewWebviewNotInitializedError({ tabId: matched.tabId });
+      }
+      const wc = webContents.fromId(matched.webContentsId);
+      if (!wc || wc.isDestroyed()) {
+        return yield* new PreviewWebContentsNotFoundError({
+          tabId: matched.tabId,
+          webContentsId: matched.webContentsId,
+        });
+      }
+      const control = yield* ensureControlSession(wc);
+      return control.debugger;
+    }),
     zoomIn: (tabId: string) => applyZoom(tabId, (current) => nextZoomLevel(current, "in")),
     zoomOut: (tabId: string) => applyZoom(tabId, (current) => nextZoomLevel(current, "out")),
   };
@@ -4250,6 +4300,10 @@ export class PreviewManager extends Context.Service<
     readonly subscribeRecordingInputs: (
       listener: RecordingInputListener,
     ) => Effect.Effect<void, never, Scope.Scope>;
+    readonly listCdpTargets: Effect.Effect<ReadonlyArray<PreviewCdpTarget>>;
+    readonly acquireCdpDebugger: (
+      targetId: string,
+    ) => Effect.Effect<Electron.Debugger, PreviewManagerError>;
   }
 >()("@t3tools/desktop/preview/Manager/PreviewManager") {}
 
@@ -4401,6 +4455,8 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     subscribeOpenLinks: operations.subscribeOpenLinks,
     subscribeFindResults: operations.subscribeFindResults,
     subscribeRecordingInputs: operations.subscribeRecordingInputs,
+    listCdpTargets: operations.listCdpTargets,
+    acquireCdpDebugger: operations.acquireCdpDebugger,
   });
 }).pipe(Effect.withSpan("PreviewManager.make"));
 

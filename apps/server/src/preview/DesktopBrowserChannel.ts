@@ -51,6 +51,7 @@ export class DesktopBrowserChannel extends Context.Service<
     readonly awaitShown: (key: DesktopTabKey, timeout: Duration.Input) => Effect.Effect<boolean>;
     /** A load failure the desktop saw, possibly before the server connected to the tab. */
     readonly loadFailure: (key: DesktopTabKey) => PreviewAutomationLoadError | undefined;
+    readonly cdpPort: () => number | null;
     readonly endpoint: (key: DesktopTabKey) => Effect.Effect<string, never, Scope.Scope>;
     readonly pointer: (
       key: DesktopTabKey,
@@ -75,6 +76,7 @@ const make = Effect.gen(function* () {
   const shownTabs = new Map<string, boolean>();
   const shownReports = yield* PubSub.unbounded<string>();
   const loadFailures = new Map<string, PreviewAutomationLoadError>();
+  let currentCdpPort: number | null = null;
   const inbound = new Map<string, Queue.Queue<string>>();
   const writeLock = yield* Semaphore.make(1);
 
@@ -106,6 +108,7 @@ const make = Effect.gen(function* () {
         return Effect.succeed(false);
       }),
       loadFailure: () => undefined,
+      cdpPort: () => null,
     });
   }
 
@@ -134,6 +137,10 @@ const make = Effect.gen(function* () {
     Stream.runForEach((decoded) => {
       if (Option.isNone(decoded)) return Effect.void;
       const event = decoded.value;
+      if (event.type === "cdpPort") {
+        currentCdpPort = event.port;
+        return Effect.void;
+      }
       const key = { threadId: event.threadId, tabId: event.tabId };
       const id = keyOf(key);
       switch (event.type) {
@@ -170,6 +177,7 @@ const make = Effect.gen(function* () {
       Effect.sync(() => {
         shownTabs.clear();
         loadFailures.clear();
+        currentCdpPort = null;
       }),
     ),
     Effect.forkScoped,
@@ -284,6 +292,7 @@ const make = Effect.gen(function* () {
       );
     }),
     loadFailure: (key) => loadFailures.get(keyOf(key)),
+    cdpPort: () => currentCdpPort,
     endpoint,
     turn: Effect.fn("DesktopBrowserChannel.turn")(function (threadId, active) {
       return command({ type: "turn", threadId, active });

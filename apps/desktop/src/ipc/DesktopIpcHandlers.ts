@@ -22,6 +22,7 @@ import {
   setServerExposureMode,
   setTailscaleServeEnabled,
 } from "./methods/serverExposure.ts";
+import { getPreviewCdpState, setPreviewCdpConfig } from "./methods/previewCdp.ts";
 import {
   bootstrapSshBearerSession,
   disconnectSshEnvironment,
@@ -161,6 +162,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(setServerExposureMode);
   yield* ipc.handle(setTailscaleServeEnabled);
   yield* ipc.handle(getAdvertisedEndpoints);
+  yield* ipc.handle(getPreviewCdpState);
+  yield* ipc.handle(setPreviewCdpConfig);
 
   yield* ipc.handle(getWslState);
   yield* ipc.handle(setWslBackendEnabled);

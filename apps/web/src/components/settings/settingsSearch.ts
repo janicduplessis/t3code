@@ -1413,6 +1413,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("agent opens browser device simulator pop into view hide")],
   },
   {
+    id: "browser-local-cdp-bridge",
+    title: msg("Local CDP bridge"),
+    to: "/settings/browser",
+    searchTerms: [msg("chrome devtools protocol cdp port 9222 loopback localhost automation")],
+  },
+  {
     id: "automatic-pull",
     title: msg("Automatically pull"),
     to: "/settings/source-control",

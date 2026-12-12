@@ -17318,6 +17318,15 @@
   "f49e36698fbde6b1": "Remover perfil",
   "f63f7adfba08c279": "Não foi possível abrir os Ajustes do Sistema",
   "973682dea38b30bc": "Abra Privacidade e Segurança → Acesso Total ao Disco manualmente.",
+  "d1219173e2d3d56e": "Não foi possível atualizar a ponte CDP local.",
+  "ce5403577bb1a5b0": [
+    "Escutando em 127.0.0.1:",
+    ["_gt_1"],
+    " (somente abas de pré-visualização)."
+  ],
+  "ae8e1b98e4b393ea": "Expõe as abas abertas do navegador de pré-visualização em 127.0.0.1 pelo Chrome DevTools Protocol para ferramentas locais. A janela do T3 Code fica de fora.",
+  "1f102b2732ebbb48": "Porta CDP local",
+  "07b4811b0ededa99": "Ponte CDP local",
   "6ab3d09cfcebe160": "Navegação",
   "b67fe984ae0fbbf8": "Gravações",
   "fedb5397301d3392": "Preencher painel",
@@ -21315,6 +21324,7 @@
   "ea2aa53884b638f2": "links navegador padrão navegador do app externo abrir",
   "40d1fbb1d4441fae": "barra de endereços duckduckgo google bing brave kagi ecosia url personalizada",
   "527d82ce175782b7": "agente abre navegador dispositivo simulador aparecer ocultar",
+  "0716317cc464e7f0": "chrome devtools protocol cdp porta 9222 loopback localhost automação",
   "c20dc0afc7217fec": "pull automático branch padrão checkout atual fast forward upstream",
   "28245cf117e2dba3": "Método de merge padrão",
   "05687ad16a38bd2d": "pull request merge mesclar squash rebase último selecionado",

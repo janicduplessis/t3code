@@ -33,6 +33,7 @@ import {
   isBuiltInBrowserProfileId,
   resolveBrowserProfiles,
   type BrowserImportSource,
+  type DesktopPreviewCdpState,
   type PreviewAppearancePreference,
   type PreviewViewportSetting,
 } from "@t3tools/contracts";
@@ -41,7 +42,7 @@ import { isValidSearchUrlTemplate } from "@t3tools/shared/preview";
 import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
 import { MoreVertical, Plus as PlusIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
 
@@ -1673,6 +1674,118 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
   );
 }
 
+function BrowserLocalCdpBridgeSetting({ disabled }: { readonly disabled: boolean }) {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const desktopBridge = typeof window === "undefined" ? undefined : window.desktopBridge;
+  const [cdpState, setCdpState] = useState<DesktopPreviewCdpState>({
+    enabled: false,
+    configuredPort: 9222,
+    listeningPort: null,
+    error: null,
+  });
+  const [portValue, setPortValue] = useState<number | null>(9222);
+  const [saving, setSaving] = useState(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load initial main-process CDP bridge state via desktop IPC on mount.
+  useEffect(() => {
+    if (disabled || !desktopBridge?.getPreviewCdpState) return;
+    let active = true;
+    void desktopBridge
+      .getPreviewCdpState()
+      .then((next) => {
+        if (!active) return;
+        setCdpState(next);
+        setPortValue(next.configuredPort);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [desktopBridge, disabled]);
+
+  const applyConfig = (enabled: boolean, port: number) => {
+    if (!desktopBridge?.setPreviewCdpConfig) return;
+    setSaving(true);
+    void desktopBridge
+      .setPreviewCdpConfig({ enabled, port })
+      .then((next) => {
+        setCdpState(next);
+        setPortValue(next.configuredPort);
+      })
+      .catch((error: unknown) => {
+        setCdpState((prev) => ({
+          ...prev,
+          error: error instanceof Error ? error.message : gt`Failed to update local CDP bridge.`,
+        }));
+      })
+      .finally(() => {
+        setSaving(false);
+      });
+  };
+
+  const commitPort = (candidate: number | null) => {
+    const resolved =
+      candidate !== null && Number.isInteger(candidate) && candidate >= 1024 && candidate <= 65_535
+        ? candidate
+        : cdpState.configuredPort;
+    setPortValue(resolved);
+    if (resolved !== cdpState.configuredPort) {
+      applyConfig(cdpState.enabled, resolved);
+    }
+  };
+
+  const statusLine = cdpState.error
+    ? cdpState.error
+    : cdpState.listeningPort !== null
+      ? gt`Listening on 127.0.0.1:${cdpState.listeningPort} (preview tabs only).`
+      : gt`Expose open preview browser tabs on 127.0.0.1 over Chrome DevTools Protocol for local tools. Excludes the T3 Code UI window.`;
+
+  return (
+    <SettingsRow
+      {...searchableSetting("browser-local-cdp-bridge")}
+      devicePreference
+      description={statusLine}
+      control={
+        <div className="flex items-center gap-2">
+          <NumberField
+            value={portValue}
+            min={1024}
+            max={65_535}
+            step={1}
+            disabled={disabled || saving}
+            onValueChange={(next) => setPortValue(next)}
+            onValueCommitted={(next) => commitPort(next)}
+          >
+            <NumberFieldGroup className="w-24">
+              <NumberFieldInput
+                aria-label={gt`Local CDP port`}
+                onKeyDown={commitNumberFieldOnEnter}
+              />
+            </NumberFieldGroup>
+          </NumberField>
+          <Switch
+            aria-label={gt`Local CDP bridge`}
+            checked={cdpState.enabled}
+            disabled={disabled || saving}
+            onCheckedChange={(enabled) =>
+              applyConfig(
+                enabled,
+                portValue !== null &&
+                  Number.isInteger(portValue) &&
+                  portValue >= 1024 &&
+                  portValue <= 65_535
+                  ? portValue
+                  : cdpState.configuredPort,
+              )
+            }
+          />
+        </div>
+      }
+    />
+  );
+}
+
 export function BrowserSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -1683,6 +1796,9 @@ export function BrowserSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="browser-agent-access" title={gt`Agent access`}>
         <AgentBrowserAccessSetting />
+        <SettingsUnavailableGroup message={desktopOnlyMessage}>
+          <BrowserLocalCdpBridgeSetting disabled={desktopOnly} />
+        </SettingsUnavailableGroup>
       </SettingsSection>
       <SettingsSection id="browser" title={gt`Browsing`}>
         <SettingsUnavailableGroup message={desktopOnlyMessage}>

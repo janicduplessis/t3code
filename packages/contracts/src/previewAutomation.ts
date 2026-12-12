@@ -143,6 +143,8 @@ export const PreviewAutomationStatus = Schema.Struct({
   ),
   profiles: Schema.optional(Schema.Array(PreviewAutomationProfile)),
   defaultProfileId: Schema.optional(BrowserProfileId),
+  /** Loopback CDP port exposed by the desktop app when enabled in Browser settings. */
+  cdpPort: Schema.optional(Schema.Int),
 });
 export type PreviewAutomationStatus = typeof PreviewAutomationStatus.Type;
 

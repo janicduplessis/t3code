@@ -25,6 +25,8 @@ export const DesktopBrowserEvent = Schema.Union([
   }),
   /** Its `<webview>` started or stopped being on screen in a desktop window. */
   Schema.Struct({ type: Schema.Literal("shown"), ...TabKey, shown: Schema.Boolean }),
+  /** The loopback CDP bridge port when enabled in Desktop settings, or null when off. */
+  Schema.Struct({ type: Schema.Literal("cdpPort"), port: Schema.NullOr(Schema.Int) }),
 ]);
 export type DesktopBrowserEvent = typeof DesktopBrowserEvent.Type;
 
